@@ -1,0 +1,337 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <title>円周率計算AI</title>
+    <style>
+        body { font-family: monospace; line-height: 1.5; padding: 20px; background: #0a0c14; color: #d0dff0; }
+        #dashboard { 
+            position: sticky; top: 0; background: #111622;
+            padding: 15px; border-bottom: 2px solid #1e2a40; margin-bottom: 10px;
+            z-index: 100;
+        }
+        .stat-item { margin-right: 20px; font-weight: bold; color: #e04848; }
+        #copy-area { margin-top: 10px; display: none; background: #1a2a1a; padding: 10px; border-radius: 4px; border: 1px solid #2e7d32; color: #81c784; }
+        input[type="number"] { width: 80px; padding: 5px; background: #1e2a40; border: 1px solid #3a7bd5; color: #d0dff0; font-family: monospace; }
+        button { padding: 5px 15px; cursor: pointer; background: transparent; border: 1px solid #3a7bd5; color: #3a7bd5; font-family: monospace; }
+        button:hover { background: #3a7bd5; color: #fff; }
+        #pi { color: #9FE1CB; word-break: break-all; height: 200px; overflow-y: auto; border: 1px solid #1e2a40; padding: 8px; border-radius: 4px; }
+
+        /* ゲームエリア */
+        .gameplay { margin-top: 30px; border-top: 1px solid #1e2a40; padding-top: 20px; }
+        .gameplay h2 { margin-bottom: 12px; color: #3a7bd5; letter-spacing: 3px; font-size: 12px; text-transform: uppercase; }
+        #waiting-msg { color: #4a607a; display: none; font-size: 13px; }
+
+        /* ゲーム本体 */
+        #game-container { display: none; flex-direction: column; align-items: center; gap: 10px; }
+        #game-hud { display: flex; gap: 28px; font-size: 12px; color: #4a607a; letter-spacing: 2px; }
+        #game-hud .val { color: #d0dff0; font-size: 14px; }
+        #gameCanvas { display: block; border: 1px solid #1e2a40; background: transparent; }
+        #game-controls { font-size: 11px; color: #4a607a; letter-spacing: 1px; display: flex; gap: 20px; }
+        #game-controls span { color: #d0dff0; border: 1px solid #1e2a40; padding: 1px 6px; border-radius: 3px; font-size: 10px; }
+        #startGameBtn { margin-top: 4px; background: transparent; border: 1px solid #3a7bd5; color: #3a7bd5; font-family: monospace; font-size: 12px; letter-spacing: 3px; padding: 8px 28px; cursor: pointer; text-transform: uppercase; }
+        #startGameBtn:hover { background: #3a7bd5; color: #fff; }
+        #done-banner { display: none; background: #1a2a1a; border: 1px solid #2ecc8a; border-radius: 4px; padding: 8px 16px; font-size: 12px; color: #2ecc8a; letter-spacing: 1px; }
+    </style>
+</head>
+<body>
+
+<div id="dashboard">
+    <div id="setup-area">
+        目標桁数: <input type="number" id="digit-input" value="1000" min="5"> 
+        <button id="start-btn">計算開始</button>
+    </div>
+    <div id="progress-area" style="margin-top:10px;">
+        <span class="stat-item" id="line-display">行数: 1</span>
+        <span class="stat-item" id="digit-display">桁数: 0</span>
+        <span id="target-display" style="color:#4a607a;"></span>
+    </div>
+    <div id="copy-area">
+        <label>
+            <input type="checkbox" id="copy-check"> 結果の円周率をコピーしますか？
+        </label>
+    </div>
+</div>
+
+<p id="pi">3.<br></p>
+
+<div class="gameplay">
+    <h2>★ Game — 計算中に遊ぼう</h2>
+    <p id="waiting-msg">⏳ 計算中でも今すぐ遊べます！</p>
+
+    <div id="game-container">
+        <div id="done-banner">✅ 計算完了！</div>
+        <div id="game-hud">
+            SCORE <span class="val" id="g-score">0</span>
+            &nbsp;&nbsp;LIVES <span class="val" id="g-lives">3</span>
+            &nbsp;&nbsp;LEVEL <span class="val" id="g-level">1</span>
+        </div>
+        <canvas id="gameCanvas" width="480" height="360"></canvas>
+        <div id="game-controls">
+            <span>← →</span> 移動 &nbsp;&nbsp; <span>SPACE</span> 射撃
+        </div>
+        <button id="startGameBtn">START GAME</button>
+    </div>
+</div>
+
+<script>
+// =====================
+// 円周率計算
+// =====================
+var f = Math.floor,
+    piEl = document.getElementById('pi'),
+    lineDisp = document.getElementById('line-display'),
+    digitDisp = document.getElementById('digit-display'),
+    targetDisp = document.getElementById('target-display'),
+    copyArea = document.getElementById('copy-area'),
+    copyCheck = document.getElementById('copy-check'),
+    setupArea = document.getElementById('setup-area'),
+    startBtn = document.getElementById('start-btn'),
+    digitInput = document.getElementById('digit-input'),
+    waitingMsg = document.getElementById('waiting-msg'),
+    doneBanner = document.getElementById('done-banner'),
+    a = [], b, c, d = 0, e = 100000,
+    ii = 0, j, k, l,
+    lineCount = 1, digitCount = 0, targetDigits = 0;
+
+function calcPi() {
+    if (digitCount >= targetDigits) {
+        digitDisp.innerHTML = "完了！計 " + digitCount + " 桁";
+        doneBanner.style.display = 'block';
+        setTimeout(function() { copyArea.style.display = "block"; }, 100);
+        return;
+    }
+    b = 0;
+    for (j = ii + 17; j > ii; --j) {
+        b = (20 * e + b) * j;
+        a[j] = b % (j + j + 1);
+        b = f(b / (j + j + 1));
+    }
+    for (j = ii; j > 0; j -= 17) {
+        a[j] += b * j; b = 0;
+        for (k = j; k > j - 17; --k) {
+            l = k + k + 1;
+            c = f(a[k] / l) * e + f(b / l) * k;
+            b = b % l * k + a[k] % l * e;
+            a[k] = b % l;
+            b = c + f(b / l);
+        }
+    }
+    d = d * e + b;
+    if (ii) {
+        digitCount += 5;
+        var isNewline = (ii % 20 === 0);
+        piEl.innerHTML += ('00000' + d).slice(-11, -6) + (isNewline ? '<br>\n' : '');
+        digitDisp.innerHTML = "桁数: " + digitCount;
+        if (isNewline) { lineCount++; lineDisp.innerHTML = "行数: " + lineCount; }
+        piEl.scrollTop = piEl.scrollHeight;
+        d %= 10 * e;
+    }
+    ii += 17;
+    setTimeout(calcPi, 0);
+}
+
+startBtn.addEventListener('click', function() {
+    targetDigits = parseInt(digitInput.value);
+    if (isNaN(targetDigits) || targetDigits <= 0) { alert("正しい桁数を入力してください"); return; }
+    setupArea.style.display = "none";
+    targetDisp.innerHTML = "（目標: " + targetDigits + " 桁）";
+    // ゲームをすぐ表示
+    waitingMsg.style.display = 'block';
+    document.getElementById('game-container').style.display = 'flex';
+    calcPi();
+});
+
+copyCheck.addEventListener('change', function() {
+    if (this.checked) {
+        var rawPi = piEl.innerText.replace(/\s+/g, '');
+        navigator.clipboard.writeText(rawPi).then(function() {
+            alert("クリップボードにコピーしました！"); copyCheck.checked = false;
+        });
+    }
+});
+
+// =====================
+// シューティングゲーム
+// =====================
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+const W = canvas.width, H = canvas.height;
+
+const C = {
+    bg: '#0a0c14', grid: 'rgba(30,42,64,0.3)',
+    player: '#3a7bd5', playerGlow: 'rgba(58,123,213,0.3)',
+    bullet: '#e04848', eBullet: '#f0a020',
+    enemy: ['#7f55dd','#2ecc8a','#e04848'],
+    star: 'rgba(200,220,255,0.5)',
+};
+
+let gameState = 'idle';
+let score=0, lives=3, level=1;
+let player, bullets, enemies, eBullets, particles, stars;
+let keys = {}, shootCD = 0, eDir = 1, eShootT = 60;
+let rafId = null;
+
+function initStars() {
+    stars = Array.from({length:60}, () => ({
+        x: Math.random()*W, y: Math.random()*H,
+        r: Math.random()*1.2+0.3, speed: Math.random()*0.4+0.1, alpha: Math.random()*0.5+0.2
+    }));
+}
+function initGame() {
+    score=0; lives=3; level=1;
+    player = {x:W/2, y:H-36, w:26, h:18, speed:4.5};
+    bullets=[]; eBullets=[]; particles=[];
+    eDir=1; eShootT=60;
+    initStars(); spawnEnemies();
+    document.getElementById('g-score').textContent=0;
+    document.getElementById('g-lives').textContent=3;
+    document.getElementById('g-level').textContent=1;
+}
+function spawnEnemies() {
+    enemies=[];
+    for(let r=0;r<3;r++) for(let c=0;c<8;c++)
+        enemies.push({x:28+c*46, y:28+r*42, w:24, h:16, type:r, alive:true});
+}
+function drawPlayer(x,y,w,h) {
+    ctx.shadowColor=C.playerGlow; ctx.shadowBlur=10;
+    ctx.fillStyle=C.player;
+    ctx.beginPath();
+    ctx.moveTo(x,y-h/2); ctx.lineTo(x-w/2,y+h/2);
+    ctx.lineTo(x-w/4,y+h/4); ctx.lineTo(x+w/4,y+h/4);
+    ctx.lineTo(x+w/2,y+h/2); ctx.closePath(); ctx.fill();
+    ctx.fillStyle='rgba(150,210,255,0.9)';
+    ctx.beginPath(); ctx.arc(x,y-2,4,0,Math.PI*2); ctx.fill();
+    ctx.shadowBlur=0;
+}
+function drawEnemy(x,y,w,h,type) {
+    const clr=C.enemy[type];
+    ctx.shadowColor=clr; ctx.shadowBlur=6; ctx.fillStyle=clr;
+    ctx.beginPath();
+    ctx.moveTo(x,y+h/2); ctx.lineTo(x-w/2,y-h/2+4);
+    ctx.lineTo(x-w/4,y-h/2); ctx.lineTo(x+w/4,y-h/2);
+    ctx.lineTo(x+w/2,y-h/2+4); ctx.closePath(); ctx.fill();
+    ctx.strokeStyle=clr; ctx.lineWidth=1.5;
+    ctx.beginPath(); ctx.moveTo(x-w/4,y-h/2); ctx.lineTo(x-w/3,y-h/2-5); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(x+w/4,y-h/2); ctx.lineTo(x+w/3,y-h/2-5); ctx.stroke();
+    ctx.shadowBlur=0;
+}
+function spawnParticles(x,y,clr) {
+    for(let i=0;i<10;i++){
+        const a=Math.random()*Math.PI*2, sp=0.8+Math.random()*2.5;
+        particles.push({x,y,vx:Math.cos(a)*sp,vy:Math.sin(a)*sp,life:22,maxLife:22,color:clr,r:1.5+Math.random()*1.5});
+    }
+}
+function gameUpdate() {
+    if(gameState!=='playing') return;
+    stars.forEach(s=>{s.y+=s.speed; if(s.y>H){s.y=0;s.x=Math.random()*W;}});
+    if(keys['ArrowLeft']  && player.x-player.w/2>0)   player.x-=player.speed;
+    if(keys['ArrowRight'] && player.x+player.w/2<W)   player.x+=player.speed;
+    if((keys[' ']||keys['Space']) && shootCD<=0){
+        bullets.push({x:player.x, y:player.y-player.h/2-4});
+        shootCD=13;
+    }
+    if(shootCD>0) shootCD--;
+    bullets.forEach(b=>b.y-=9); bullets=bullets.filter(b=>b.y>-4);
+    eBullets.forEach(b=>b.y+=4.5); eBullets=eBullets.filter(b=>b.y<H+4);
+    const alive=enemies.filter(e=>e.alive);
+    const spd=0.5+(level-1)*0.25+(1-alive.length/24)*0.9;
+    let wall=false;
+    alive.forEach(e=>{e.x+=eDir*spd; if(e.x+e.w/2>=W||e.x-e.w/2<=0)wall=true;});
+    if(wall){eDir*=-1; alive.forEach(e=>e.y+=14);}
+    eShootT--;
+    if(eShootT<=0 && alive.length>0){
+        const s=alive[Math.floor(Math.random()*alive.length)];
+        eBullets.push({x:s.x,y:s.y+s.h/2+4});
+        eShootT=Math.max(18,65-level*8);
+    }
+    bullets.forEach(b=>{
+        enemies.forEach(e=>{
+            if(!e.alive)return;
+            if(Math.abs(b.x-e.x)<e.w/2+3&&Math.abs(b.y-e.y)<e.h/2+3){
+                e.alive=false; b.y=-100;
+                spawnParticles(e.x,e.y,C.enemy[e.type]);
+                score+=(2-e.type+1)*10;
+                document.getElementById('g-score').textContent=score;
+            }
+        });
+    });
+    eBullets.forEach(b=>{
+        if(Math.abs(b.x-player.x)<player.w/2+3&&Math.abs(b.y-player.y)<player.h/2+3){
+            b.y=H+10; spawnParticles(player.x,player.y,C.player);
+            lives--; document.getElementById('g-lives').textContent=lives;
+            if(lives<=0) gameState='gameover';
+        }
+    });
+    alive.forEach(e=>{if(e.y+e.h/2>=player.y-player.h/2)gameState='gameover';});
+    if(alive.length===0){
+        level++; document.getElementById('g-level').textContent=level;
+        spawnEnemies(); eDir=1;
+    }
+    particles.forEach(p=>{p.x+=p.vx;p.y+=p.vy;p.life--;});
+    particles=particles.filter(p=>p.life>0);
+}
+function drawGrid() {
+    ctx.strokeStyle=C.grid; ctx.lineWidth=0.5;
+    for(let x=0;x<W;x+=40){ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,H);ctx.stroke();}
+    for(let y=0;y<H;y+=40){ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(W,y);ctx.stroke();}
+}
+function gameDraw() {
+    ctx.fillStyle=C.bg; ctx.fillRect(0,0,W,H);
+    drawGrid();
+    if(stars) stars.forEach(s=>{
+        ctx.globalAlpha=s.alpha; ctx.fillStyle=C.star;
+        ctx.beginPath(); ctx.arc(s.x,s.y,s.r,0,Math.PI*2); ctx.fill();
+    });
+    ctx.globalAlpha=1;
+    if(gameState==='idle'){
+        ctx.fillStyle='rgba(58,123,213,0.1)'; ctx.fillRect(0,0,W,H);
+        ctx.fillStyle='#3a7bd5'; ctx.font='bold 24px monospace';
+        ctx.textAlign='center'; ctx.fillText('SPACE SHOOTER',W/2,H/2-16);
+        ctx.font='11px monospace'; ctx.fillStyle='rgba(208,223,240,0.45)';
+        ctx.fillText('START GAME を押してください',W/2,H/2+12);
+        ctx.textAlign='left'; return;
+    }
+    enemies.forEach(e=>{if(e.alive)drawEnemy(e.x,e.y,e.w,e.h,e.type);});
+    drawPlayer(player.x,player.y,player.w,player.h);
+    ctx.shadowColor=C.bullet; ctx.shadowBlur=6; ctx.fillStyle=C.bullet;
+    bullets.forEach(b=>{ctx.beginPath();ctx.arc(b.x,b.y,2.5,0,Math.PI*2);ctx.fill();});
+    ctx.shadowColor=C.eBullet; ctx.shadowBlur=6; ctx.fillStyle=C.eBullet;
+    eBullets.forEach(b=>{ctx.beginPath();ctx.arc(b.x,b.y,2.5,0,Math.PI*2);ctx.fill();});
+    ctx.shadowBlur=0;
+    particles.forEach(p=>{
+        ctx.globalAlpha=p.life/p.maxLife*0.9; ctx.fillStyle=p.color;
+        ctx.beginPath(); ctx.arc(p.x,p.y,p.r,0,Math.PI*2); ctx.fill();
+    });
+    ctx.globalAlpha=1;
+    if(gameState==='gameover'){
+        ctx.fillStyle='rgba(10,12,20,0.75)'; ctx.fillRect(0,0,W,H);
+        ctx.textAlign='center';
+        ctx.fillStyle='#e04848'; ctx.font='bold 28px monospace';
+        ctx.fillText('GAME OVER',W/2,H/2-22);
+        ctx.font='13px monospace'; ctx.fillStyle='#d0dff0';
+        ctx.fillText('SCORE : '+score,W/2,H/2+10);
+        ctx.font='11px monospace'; ctx.fillStyle='rgba(208,223,240,0.45)';
+        ctx.fillText('START GAME でもう一度プレイ',W/2,H/2+36);
+        ctx.textAlign='left';
+    }
+}
+function gameLoop(){gameUpdate();gameDraw();rafId=requestAnimationFrame(gameLoop);}
+
+document.getElementById('startGameBtn').addEventListener('click',()=>{
+    initGame(); gameState='playing';
+    if(!rafId) gameLoop();
+});
+
+// キーはページ全体で受け取る（iframeなし、フォーカス不要）
+document.addEventListener('keydown', e=>{
+    keys[e.key]=true;
+    if(e.key===' ') e.preventDefault();
+});
+document.addEventListener('keyup', e=>{keys[e.key]=false;});
+
+initStars(); gameDraw();
+if(!rafId) gameLoop();
+</script>
+</body>
+</html>

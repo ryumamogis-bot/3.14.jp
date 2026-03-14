@@ -1,0 +1,401 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Space Shooter</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Share+Tech+Mono&display=swap');
+
+  *, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+
+  :root {
+    --bg: #0a0c14;
+    --surface: #111622;
+    --border: #1e2a40;
+    --accent: #3a7bd5;
+    --accent2: #e04848;
+    --accent3: #2ecc8a;
+    --text: #d0dff0;
+    --muted: #4a607a;
+    --font: 'Share Tech Mono', monospace;
+  }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--font);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    min-height: 100vh;
+    user-select: none;
+    overflow: hidden;
+  }
+
+  /* starfield background */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background-image:
+      radial-gradient(1px 1px at 10% 15%, rgba(255,255,255,0.6) 0%, transparent 100%),
+      radial-gradient(1px 1px at 30% 60%, rgba(255,255,255,0.4) 0%, transparent 100%),
+      radial-gradient(1px 1px at 55% 25%, rgba(255,255,255,0.7) 0%, transparent 100%),
+      radial-gradient(1px 1px at 75% 80%, rgba(255,255,255,0.5) 0%, transparent 100%),
+      radial-gradient(1px 1px at 90% 40%, rgba(255,255,255,0.6) 0%, transparent 100%),
+      radial-gradient(1px 1px at 20% 90%, rgba(255,255,255,0.3) 0%, transparent 100%),
+      radial-gradient(1px 1px at 65% 55%, rgba(255,255,255,0.5) 0%, transparent 100%),
+      radial-gradient(1px 1px at 45% 70%, rgba(255,255,255,0.4) 0%, transparent 100%),
+      radial-gradient(2px 2px at 85% 10%, rgba(255,255,255,0.3) 0%, transparent 100%),
+      radial-gradient(2px 2px at 5% 50%, rgba(255,255,255,0.2) 0%, transparent 100%);
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  #wrapper {
+    position: relative;
+    z-index: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+  }
+
+  #title {
+    font-size: 11px;
+    letter-spacing: 6px;
+    color: var(--accent);
+    text-transform: uppercase;
+    margin-bottom: 2px;
+  }
+
+  #hud {
+    display: flex;
+    gap: 28px;
+    font-size: 12px;
+    color: var(--muted);
+    letter-spacing: 2px;
+  }
+
+  #hud .val {
+    color: var(--text);
+    font-size: 14px;
+  }
+
+  #gameCanvas {
+    display: block;
+    border: 1px solid var(--border);
+    background: transparent;
+  }
+
+  #controls {
+    font-size: 11px;
+    color: var(--muted);
+    letter-spacing: 1px;
+    display: flex;
+    gap: 20px;
+  }
+
+  #controls span {
+    color: var(--text);
+    border: 1px solid var(--border);
+    padding: 1px 6px;
+    border-radius: 3px;
+    font-size: 10px;
+  }
+
+  #startBtn {
+    margin-top: 4px;
+    background: transparent;
+    border: 1px solid var(--accent);
+    color: var(--accent);
+    font-family: var(--font);
+    font-size: 12px;
+    letter-spacing: 3px;
+    padding: 8px 28px;
+    cursor: pointer;
+    text-transform: uppercase;
+    transition: background 0.15s, color 0.15s;
+  }
+  #startBtn:hover {
+    background: var(--accent);
+    color: #fff;
+  }
+</style>
+</head>
+<body>
+<div id="wrapper">
+  <div id="title">Space Shooter</div>
+  <div id="hud">
+    SCORE <span class="val" id="score">0</span>
+    &nbsp;&nbsp;LIVES <span class="val" id="lives">3</span>
+    &nbsp;&nbsp;LEVEL <span class="val" id="level">1</span>
+  </div>
+  <canvas id="gameCanvas" width="480" height="360"></canvas>
+  <div id="controls">
+    <span>← →</span> 移動 &nbsp;&nbsp; <span>SPACE</span> 射撃
+  </div>
+  <button id="startBtn">START GAME</button>
+</div>
+
+<script>
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+const W = canvas.width, H = canvas.height;
+
+const C = {
+  bg: '#0a0c14',
+  grid: 'rgba(30,42,64,0.3)',
+  player: '#3a7bd5',
+  playerGlow: 'rgba(58,123,213,0.3)',
+  bullet: '#e04848',
+  eBullet: '#f0a020',
+  enemy: ['#7f55dd','#2ecc8a','#e04848'],
+  star: 'rgba(200,220,255,0.5)',
+};
+
+let gameState = 'idle';
+let score=0, lives=3, level=1;
+let player, bullets, enemies, eBullets, particles, stars;
+let keys = {}, shootCD = 0, eDir = 1, eShootT = 60;
+let raf = null;
+
+// scrolling stars
+function initStars() {
+  stars = Array.from({length:60}, () => ({
+    x: Math.random()*W,
+    y: Math.random()*H,
+    r: Math.random()*1.2+0.3,
+    speed: Math.random()*0.4+0.1,
+    alpha: Math.random()*0.5+0.2
+  }));
+}
+
+function initGame() {
+  score=0; lives=3; level=1;
+  player = { x:W/2, y:H-36, w:26, h:18, speed:4.5 };
+  bullets=[]; eBullets=[]; particles=[];
+  eDir=1; eShootT=60;
+  initStars();
+  spawnEnemies();
+  document.getElementById('score').textContent=0;
+  document.getElementById('lives').textContent=3;
+  document.getElementById('level').textContent=1;
+}
+
+function spawnEnemies() {
+  enemies=[];
+  const cols=8, rows=3, ex=46, ey=42;
+  for(let r=0;r<rows;r++)
+    for(let c=0;c<cols;c++)
+      enemies.push({x:28+c*ex, y:28+r*ey, w:24, h:16, type:r, alive:true});
+}
+
+function drawPlayer(x,y,w,h) {
+  ctx.shadowColor = C.playerGlow;
+  ctx.shadowBlur = 10;
+  ctx.fillStyle = C.player;
+  ctx.beginPath();
+  ctx.moveTo(x, y-h/2);
+  ctx.lineTo(x-w/2, y+h/2);
+  ctx.lineTo(x-w/4, y+h/4);
+  ctx.lineTo(x+w/4, y+h/4);
+  ctx.lineTo(x+w/2, y+h/2);
+  ctx.closePath();
+  ctx.fill();
+  // cockpit
+  ctx.fillStyle='rgba(150,210,255,0.9)';
+  ctx.beginPath(); ctx.arc(x,y-2,4,0,Math.PI*2); ctx.fill();
+  ctx.shadowBlur=0;
+}
+
+function drawEnemy(x,y,w,h,type) {
+  const clr = C.enemy[type];
+  ctx.shadowColor = clr; ctx.shadowBlur=6;
+  ctx.fillStyle = clr;
+  // invader shape
+  ctx.beginPath();
+  ctx.moveTo(x, y+h/2);
+  ctx.lineTo(x-w/2, y-h/2+4);
+  ctx.lineTo(x-w/4, y-h/2);
+  ctx.lineTo(x+w/4, y-h/2);
+  ctx.lineTo(x+w/2, y-h/2+4);
+  ctx.closePath();
+  ctx.fill();
+  // antennae
+  ctx.strokeStyle=clr; ctx.lineWidth=1.5;
+  ctx.beginPath(); ctx.moveTo(x-w/4, y-h/2); ctx.lineTo(x-w/3, y-h/2-5); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(x+w/4, y-h/2); ctx.lineTo(x+w/3, y-h/2-5); ctx.stroke();
+  ctx.shadowBlur=0;
+}
+
+function spawnParticles(x,y,clr) {
+  for(let i=0;i<10;i++){
+    const a=Math.random()*Math.PI*2, sp=0.8+Math.random()*2.5;
+    particles.push({x,y,vx:Math.cos(a)*sp,vy:Math.sin(a)*sp,life:22,maxLife:22,color:clr,r:1.5+Math.random()*1.5});
+  }
+}
+
+function update() {
+  if(gameState!=='playing') return;
+
+  // stars scroll
+  stars.forEach(s=>{ s.y+=s.speed; if(s.y>H){s.y=0;s.x=Math.random()*W;} });
+
+  if(keys['ArrowLeft']  && player.x-player.w/2>0)   player.x-=player.speed;
+  if(keys['ArrowRight'] && player.x+player.w/2<W)   player.x+=player.speed;
+  if((keys[' ']||keys['Space']) && shootCD<=0){
+    bullets.push({x:player.x, y:player.y-player.h/2-4});
+    shootCD=13;
+  }
+  if(shootCD>0) shootCD--;
+
+  bullets.forEach(b=>b.y-=9);
+  bullets=bullets.filter(b=>b.y>-4);
+  eBullets.forEach(b=>b.y+=4.5);
+  eBullets=eBullets.filter(b=>b.y<H+4);
+
+  const alive=enemies.filter(e=>e.alive);
+  const spd=0.5+(level-1)*0.25+(1-alive.length/(8*3))*0.9;
+  let wall=false;
+  alive.forEach(e=>{e.x+=eDir*spd; if(e.x+e.w/2>=W||e.x-e.w/2<=0)wall=true;});
+  if(wall){eDir*=-1; alive.forEach(e=>e.y+=14);}
+
+  eShootT--;
+  if(eShootT<=0 && alive.length>0){
+    const s=alive[Math.floor(Math.random()*alive.length)];
+    eBullets.push({x:s.x,y:s.y+s.h/2+4});
+    eShootT=Math.max(18,65-level*8);
+  }
+
+  // bullet vs enemy
+  bullets.forEach(b=>{
+    enemies.forEach(e=>{
+      if(!e.alive)return;
+      if(Math.abs(b.x-e.x)<e.w/2+3 && Math.abs(b.y-e.y)<e.h/2+3){
+        e.alive=false; b.y=-100;
+        spawnParticles(e.x,e.y,C.enemy[e.type]);
+        score+=(2-e.type+1)*10;
+        document.getElementById('score').textContent=score;
+      }
+    });
+  });
+
+  // enemy bullet vs player
+  eBullets.forEach(b=>{
+    if(Math.abs(b.x-player.x)<player.w/2+3 && Math.abs(b.y-player.y)<player.h/2+3){
+      b.y=H+10; spawnParticles(player.x,player.y,C.player);
+      lives--; document.getElementById('lives').textContent=lives;
+      if(lives<=0)gameState='gameover';
+    }
+  });
+
+  // enemy reaches bottom
+  alive.forEach(e=>{ if(e.y+e.h/2>=player.y-player.h/2) gameState='gameover'; });
+
+  if(alive.length===0){
+    level++; document.getElementById('level').textContent=level;
+    spawnEnemies(); eDir=1;
+  }
+
+  particles.forEach(p=>{p.x+=p.vx;p.y+=p.vy;p.life--;});
+  particles=particles.filter(p=>p.life>0);
+}
+
+function drawGrid() {
+  ctx.strokeStyle=C.grid; ctx.lineWidth=0.5;
+  for(let x=0;x<W;x+=40){
+    ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,H);ctx.stroke();
+  }
+  for(let y=0;y<H;y+=40){
+    ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(W,y);ctx.stroke();
+  }
+}
+
+function draw() {
+  ctx.fillStyle=C.bg; ctx.fillRect(0,0,W,H);
+  drawGrid();
+
+  // stars
+  if(stars) stars.forEach(s=>{
+    ctx.globalAlpha=s.alpha;
+    ctx.fillStyle=C.star;
+    ctx.beginPath(); ctx.arc(s.x,s.y,s.r,0,Math.PI*2); ctx.fill();
+  });
+  ctx.globalAlpha=1;
+
+  if(gameState==='idle'){
+    ctx.fillStyle='rgba(58,123,213,0.15)';
+    ctx.fillRect(0,0,W,H);
+    ctx.fillStyle='#3a7bd5';
+    ctx.font='bold 28px "Share Tech Mono",monospace';
+    ctx.textAlign='center';
+    ctx.fillText('SPACE SHOOTER',W/2,H/2-18);
+    ctx.font='11px "Share Tech Mono",monospace';
+    ctx.fillStyle='rgba(208,223,240,0.5)';
+    ctx.fillText('START GAME を押してください',W/2,H/2+14);
+    ctx.textAlign='left';
+    return;
+  }
+
+  // enemies
+  enemies.forEach(e=>{ if(e.alive) drawEnemy(e.x,e.y,e.w,e.h,e.type); });
+
+  // player
+  drawPlayer(player.x,player.y,player.w,player.h);
+
+  // bullets
+  ctx.shadowColor=C.bullet; ctx.shadowBlur=6;
+  ctx.fillStyle=C.bullet;
+  bullets.forEach(b=>{ctx.beginPath();ctx.arc(b.x,b.y,2.5,0,Math.PI*2);ctx.fill();});
+  ctx.shadowColor=C.eBullet; ctx.shadowBlur=6;
+  ctx.fillStyle=C.eBullet;
+  eBullets.forEach(b=>{ctx.beginPath();ctx.arc(b.x,b.y,2.5,0,Math.PI*2);ctx.fill();});
+  ctx.shadowBlur=0;
+
+  // particles
+  particles.forEach(p=>{
+    ctx.globalAlpha=p.life/p.maxLife*0.9;
+    ctx.fillStyle=p.color;
+    ctx.beginPath();ctx.arc(p.x,p.y,p.r,0,Math.PI*2);ctx.fill();
+  });
+  ctx.globalAlpha=1;
+
+  if(gameState==='gameover'){
+    ctx.fillStyle='rgba(10,12,20,0.75)';
+    ctx.fillRect(0,0,W,H);
+    ctx.textAlign='center';
+    ctx.fillStyle='#e04848';
+    ctx.font='bold 28px "Share Tech Mono",monospace';
+    ctx.fillText('GAME OVER',W/2,H/2-22);
+    ctx.font='13px "Share Tech Mono",monospace';
+    ctx.fillStyle='#d0dff0';
+    ctx.fillText('SCORE : '+score,W/2,H/2+10);
+    ctx.font='11px "Share Tech Mono",monospace';
+    ctx.fillStyle='rgba(208,223,240,0.45)';
+    ctx.fillText('START GAME でもう一度プレイ',W/2,H/2+36);
+    ctx.textAlign='left';
+  }
+}
+
+function loop(){update();draw();raf=requestAnimationFrame(loop);}
+
+document.getElementById('startBtn').addEventListener('click',()=>{
+  initGame(); gameState='playing';
+  if(!raf)loop();
+});
+
+document.addEventListener('keydown',e=>{
+  keys[e.key]=true;
+  if(e.key===' ')e.preventDefault();
+});
+document.addEventListener('keyup',e=>{keys[e.key]=false;});
+
+initStars();
+draw();
+if(!raf)loop();
+</script>
+</body>
+</html>
