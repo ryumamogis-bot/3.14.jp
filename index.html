@@ -2,49 +2,100 @@
 <html lang="ja">
 <head>
     <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
     <title>円周率計算AI</title>
     <style>
-        body { font-family: monospace; line-height: 1.5; padding: 20px; background: #0a0c14; color: #d0dff0; }
-        #dashboard { 
+        * { box-sizing: border-box; }
+        body { font-family: monospace; line-height: 1.5; padding: 10px; background: #0a0c14; color: #d0dff0; margin: 0; }
+        #dashboard {
             position: sticky; top: 0; background: #111622;
-            padding: 15px; border-bottom: 2px solid #1e2a40; margin-bottom: 10px;
+            padding: 10px; border-bottom: 2px solid #1e2a40; margin-bottom: 10px;
             z-index: 100;
         }
-        .stat-item { margin-right: 20px; font-weight: bold; color: #e04848; }
+        #setup-area { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+        .stat-item { margin-right: 12px; font-weight: bold; color: #e04848; font-size: 12px; }
         #copy-area { margin-top: 10px; display: none; background: #1a2a1a; padding: 10px; border-radius: 4px; border: 1px solid #2e7d32; color: #81c784; }
-        input[type="number"] { width: 80px; padding: 5px; background: #1e2a40; border: 1px solid #3a7bd5; color: #d0dff0; font-family: monospace; }
-        button { padding: 5px 15px; cursor: pointer; background: transparent; border: 1px solid #3a7bd5; color: #3a7bd5; font-family: monospace; }
-        button:hover { background: #3a7bd5; color: #fff; }
-        #pi { color: #9FE1CB; word-break: break-all; height: 200px; overflow-y: auto; border: 1px solid #1e2a40; padding: 8px; border-radius: 4px; }
+        input[type="number"] { width: 70px; padding: 5px; background: #1e2a40; border: 1px solid #3a7bd5; color: #d0dff0; font-family: monospace; font-size: 14px; }
+        button { padding: 5px 12px; cursor: pointer; background: transparent; border: 1px solid #3a7bd5; color: #3a7bd5; font-family: monospace; font-size: 13px; touch-action: manipulation; }
+        button:hover, button:active { background: #3a7bd5; color: #fff; }
+        #pi { color: #9FE1CB; word-break: break-all; height: 120px; overflow-y: auto; border: 1px solid #1e2a40; padding: 8px; border-radius: 4px; font-size: 12px; }
 
         /* ゲームエリア */
-        .gameplay { margin-top: 30px; border-top: 1px solid #1e2a40; padding-top: 20px; }
-        .gameplay h2 { margin-bottom: 12px; color: #3a7bd5; letter-spacing: 3px; font-size: 12px; text-transform: uppercase; }
-        #waiting-msg { color: #4a607a; display: none; font-size: 13px; }
+        .gameplay { margin-top: 20px; border-top: 1px solid #1e2a40; padding-top: 16px; }
+        .gameplay h2 { margin-bottom: 10px; color: #3a7bd5; letter-spacing: 3px; font-size: 11px; text-transform: uppercase; }
+        #waiting-msg { color: #4a607a; display: none; font-size: 12px; }
 
         /* ゲーム本体 */
-        #game-container { display: none; flex-direction: column; align-items: center; gap: 10px; }
-        #game-hud { display: flex; gap: 28px; font-size: 12px; color: #4a607a; letter-spacing: 2px; }
-        #game-hud .val { color: #d0dff0; font-size: 14px; }
-        #gameCanvas { display: block; border: 1px solid #1e2a40; background: transparent; }
-        #game-controls { font-size: 11px; color: #4a607a; letter-spacing: 1px; display: flex; gap: 20px; }
+        #game-container { display: none; flex-direction: column; align-items: center; gap: 8px; }
+        #game-hud { display: flex; gap: 20px; font-size: 11px; color: #4a607a; letter-spacing: 2px; }
+        #game-hud .val { color: #d0dff0; font-size: 13px; }
+        #gameCanvas { display: block; border: 1px solid #1e2a40; background: transparent; max-width: 100%; touch-action: none; }
+        #game-controls { font-size: 11px; color: #4a607a; letter-spacing: 1px; display: flex; gap: 16px; }
         #game-controls span { color: #d0dff0; border: 1px solid #1e2a40; padding: 1px 6px; border-radius: 3px; font-size: 10px; }
-        #startGameBtn { margin-top: 4px; background: transparent; border: 1px solid #3a7bd5; color: #3a7bd5; font-family: monospace; font-size: 12px; letter-spacing: 3px; padding: 8px 28px; cursor: pointer; text-transform: uppercase; }
-        #startGameBtn:hover { background: #3a7bd5; color: #fff; }
-        #done-banner { display: none; background: #1a2a1a; border: 1px solid #2ecc8a; border-radius: 4px; padding: 8px 16px; font-size: 12px; color: #2ecc8a; letter-spacing: 1px; }
+        #startGameBtn { margin-top: 4px; background: transparent; border: 1px solid #3a7bd5; color: #3a7bd5; font-family: monospace; font-size: 12px; letter-spacing: 3px; padding: 8px 24px; cursor: pointer; text-transform: uppercase; touch-action: manipulation; }
+        #startGameBtn:hover, #startGameBtn:active { background: #3a7bd5; color: #fff; }
+        #done-banner { display: none; background: #1a2a1a; border: 1px solid #2ecc8a; border-radius: 4px; padding: 6px 14px; font-size: 11px; color: #2ecc8a; letter-spacing: 1px; }
+
+        /* ===== スマホ用バーチャルコントローラー ===== */
+        #virtual-controls {
+            display: none; /* JSで表示切替 */
+            justify-content: space-between;
+            align-items: center;
+            width: 100%;
+            max-width: 480px;
+            padding: 8px 0 4px;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+        .vc-group { display: flex; gap: 8px; }
+        .vc-btn {
+            width: 64px; height: 64px;
+            border-radius: 12px;
+            background: rgba(58,123,213,0.12);
+            border: 1.5px solid rgba(58,123,213,0.5);
+            color: #3a7bd5;
+            font-size: 22px;
+            display: flex; align-items: center; justify-content: center;
+            cursor: pointer;
+            touch-action: manipulation;
+            -webkit-tap-highlight-color: transparent;
+            transition: background 0.1s, border-color 0.1s;
+        }
+        .vc-btn:active, .vc-btn.pressed {
+            background: rgba(58,123,213,0.35);
+            border-color: #3a7bd5;
+        }
+        .vc-fire {
+            width: 72px; height: 72px;
+            border-radius: 50%;
+            background: rgba(224,72,72,0.12);
+            border: 1.5px solid rgba(224,72,72,0.5);
+            color: #e04848;
+            font-size: 14px;
+            letter-spacing: 0.5px;
+            font-family: monospace;
+        }
+        .vc-fire:active, .vc-fire.pressed {
+            background: rgba(224,72,72,0.35);
+            border-color: #e04848;
+        }
+        #touch-hint {
+            font-size: 10px; color: #4a607a; text-align: center; letter-spacing: 1px;
+            display: none;
+        }
     </style>
 </head>
 <body>
 
 <div id="dashboard">
     <div id="setup-area">
-        目標桁数: <input type="number" id="digit-input" value="1000" min="5"> 
+        目標桁数: <input type="number" id="digit-input" value="1000" min="5">
         <button id="start-btn">計算開始</button>
     </div>
-    <div id="progress-area" style="margin-top:10px;">
+    <div id="progress-area" style="margin-top:8px;">
         <span class="stat-item" id="line-display">行数: 1</span>
         <span class="stat-item" id="digit-display">桁数: 0</span>
-        <span id="target-display" style="color:#4a607a;"></span>
+        <span id="target-display" style="color:#4a607a;font-size:11px;"></span>
     </div>
     <div id="copy-area">
         <label>
@@ -66,8 +117,19 @@
             &nbsp;&nbsp;LIVES <span class="val" id="g-lives">3</span>
             &nbsp;&nbsp;LEVEL <span class="val" id="g-level">1</span>
         </div>
-        <canvas id="gameCanvas" width="480" height="360"></canvas>
-        <div id="game-controls">
+        <canvas id="gameCanvas" width="480" height="340"></canvas>
+
+        <!-- バーチャルコントローラー（スマホ用） -->
+        <div id="virtual-controls">
+            <div class="vc-group">
+                <div class="vc-btn" id="btn-left" aria-label="左">◀</div>
+                <div class="vc-btn" id="btn-right" aria-label="右">▶</div>
+            </div>
+            <div class="vc-btn vc-fire" id="btn-fire" aria-label="射撃">FIRE</div>
+        </div>
+        <p id="touch-hint">タッチで操作 / キーボード: ← → SPACE</p>
+
+        <div id="game-controls" id="keyboard-hint">
             <span>← →</span> 移動 &nbsp;&nbsp; <span>SPACE</span> 射撃
         </div>
         <button id="startGameBtn">START GAME</button>
@@ -75,6 +137,23 @@
 </div>
 
 <script>
+// =====================
+// スマホ判定
+// =====================
+const isTouchDevice = ('ontouchstart' in window) || (navigator.maxTouchPoints > 0);
+
+// =====================
+// キャンバスサイズをスマホに合わせる
+// =====================
+const canvas = document.getElementById('gameCanvas');
+function resizeCanvas() {
+    const maxW = Math.min(window.innerWidth - 20, 480);
+    canvas.style.width = maxW + 'px';
+    canvas.style.height = Math.round(maxW * 340 / 480) + 'px';
+}
+resizeCanvas();
+window.addEventListener('resize', resizeCanvas);
+
 // =====================
 // 円周率計算
 // =====================
@@ -136,9 +215,9 @@ startBtn.addEventListener('click', function() {
     if (isNaN(targetDigits) || targetDigits <= 0) { alert("正しい桁数を入力してください"); return; }
     setupArea.style.display = "none";
     targetDisp.innerHTML = "（目標: " + targetDigits + " 桁）";
-    // ゲームをすぐ表示
     waitingMsg.style.display = 'block';
     document.getElementById('game-container').style.display = 'flex';
+    showController();
     calcPi();
 });
 
@@ -154,7 +233,6 @@ copyCheck.addEventListener('change', function() {
 // =====================
 // シューティングゲーム
 // =====================
-const canvas = document.getElementById('gameCanvas');
 const ctx = canvas.getContext('2d');
 const W = canvas.width, H = canvas.height;
 
@@ -171,6 +249,56 @@ let score=0, lives=3, level=1;
 let player, bullets, enemies, eBullets, particles, stars;
 let keys = {}, shootCD = 0, eDir = 1, eShootT = 60;
 let rafId = null;
+
+// ===== バーチャルキー状態 =====
+const vKeys = { left: false, right: false, fire: false };
+
+function showController() {
+    const vc = document.getElementById('virtual-controls');
+    const hint = document.getElementById('touch-hint');
+    const kbHint = document.getElementById('game-controls');
+    if (isTouchDevice) {
+        vc.style.display = 'flex';
+        hint.style.display = 'block';
+        kbHint.style.display = 'none';
+    } else {
+        kbHint.style.display = 'flex';
+    }
+}
+
+// ===== タッチボタン処理 =====
+function setupVirtualBtn(id, keyName) {
+    const btn = document.getElementById(id);
+    function press(e) { e.preventDefault(); vKeys[keyName] = true; btn.classList.add('pressed'); }
+    function release(e) { e.preventDefault(); vKeys[keyName] = false; btn.classList.remove('pressed'); }
+    btn.addEventListener('touchstart', press, { passive: false });
+    btn.addEventListener('touchend', release, { passive: false });
+    btn.addEventListener('touchcancel', release, { passive: false });
+    // マウスフォールバック
+    btn.addEventListener('mousedown', press);
+    btn.addEventListener('mouseup', release);
+    btn.addEventListener('mouseleave', release);
+}
+setupVirtualBtn('btn-left', 'left');
+setupVirtualBtn('btn-right', 'right');
+setupVirtualBtn('btn-fire', 'fire');
+
+// ===== スワイプ操作（キャンバス上） =====
+let touchStartX = null;
+canvas.addEventListener('touchstart', e => {
+    if (e.touches.length > 0) touchStartX = e.touches[0].clientX;
+}, { passive: true });
+canvas.addEventListener('touchmove', e => {
+    if (touchStartX === null || !player) return;
+    const dx = e.touches[0].clientX - touchStartX;
+    if (Math.abs(dx) > 8) {
+        vKeys.left = dx < 0;
+        vKeys.right = dx > 0;
+    }
+}, { passive: true });
+canvas.addEventListener('touchend', () => {
+    vKeys.left = false; vKeys.right = false; touchStartX = null;
+}, { passive: true });
 
 function initStars() {
     stars = Array.from({length:60}, () => ({
@@ -225,9 +353,15 @@ function spawnParticles(x,y,clr) {
 function gameUpdate() {
     if(gameState!=='playing') return;
     stars.forEach(s=>{s.y+=s.speed; if(s.y>H){s.y=0;s.x=Math.random()*W;}});
-    if(keys['ArrowLeft']  && player.x-player.w/2>0)   player.x-=player.speed;
-    if(keys['ArrowRight'] && player.x+player.w/2<W)   player.x+=player.speed;
-    if((keys[' ']||keys['Space']) && shootCD<=0){
+
+    // キーボード OR バーチャルキー
+    const goLeft  = keys['ArrowLeft']  || vKeys.left;
+    const goRight = keys['ArrowRight'] || vKeys.right;
+    const goFire  = keys[' '] || keys['Space'] || vKeys.fire;
+
+    if(goLeft  && player.x-player.w/2>0)   player.x-=player.speed;
+    if(goRight && player.x+player.w/2<W)   player.x+=player.speed;
+    if(goFire && shootCD<=0){
         bullets.push({x:player.x, y:player.y-player.h/2-4});
         shootCD=13;
     }
@@ -323,7 +457,6 @@ document.getElementById('startGameBtn').addEventListener('click',()=>{
     if(!rafId) gameLoop();
 });
 
-// キーはページ全体で受け取る（iframeなし、フォーカス不要）
 document.addEventListener('keydown', e=>{
     keys[e.key]=true;
     if(e.key===' ') e.preventDefault();
